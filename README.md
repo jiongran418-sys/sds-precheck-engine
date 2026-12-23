@@ -1,0 +1,135 @@
+# 中文化学品 SDS 初审与预检分诊
+
+> **语言 / Language**: **简体中文** | [English](README.en.md)
+
+**v2.3.1-beta** 面向带文字层的中文化学品安全技术说明书（SDS）。上传一份 PDF 后，系统输出初审报告、审核状态和独立的通知结果。初审通过只表示已通过当前预检，采购或入库决策仍需 EHS 专业人员终审。
+
+项目用两个模型节点处理结构化抽取和限定语义复核。Python 回到原文核查证据、执行确定性规则、统一裁决并生成报告。模型提出的冲突进入人工复核，不能单独触发供应商退回。
+
+> 完整运行需要自行提供 V2 化学品目录索引。仓库不分发第三方 SDS、目录数据、模型凭据或机器人地址。Dify 文件是脱敏的节点参考配置，无法直接作为完整 DSL 导入。
+
+## 十节点工作流
+
+```mermaid
+flowchart TD
+    A["01 上传 SDS PDF"] --> B["02 Python /extract-text 读取文字层"]
+    B --> C["03 AI 抽取结构化字段"]
+    C --> D["04 Python /audit 原文核验与硬规则"]
+    D --> E["05 AI 复核第 2、5、10、14 节"]
+    E --> F["06 Python /finalize 统一裁决、报告和卡片"]
+    F --> G["07 Dify 代码节点校验并读取结果"]
+    G --> H["08 飞书通知"]
+    H --> I["09 Python /verify-delivery 检查回执"]
+    I --> J["10 输出报告、审核状态和通知结果"]
+```
+
+图中箭头表示执行顺序。第 4 节点同时读取第 2 节点原文和第 3 节点抽取结果，第 6 节点同时读取第 4、5 节点的结果。语义复核仅涉及消防与禁配物、GHS 与运输分类、限定章节的翻译一致性。逐字引文核验可以确认来源，无法独立证明语义判断正确。
+
+| 结果分类 | 详细状态 | 如何理解 |
+|---|---|---|
+| `PASSED` | `PRECHECK_PASSED` | 通过当前预检，报告仍可能包含提示性警告 |
+| `NONCOMPLIANT` | `REJECT_NONCOMPLIANT` | 规则层确认存在硬错误，需核对证据并交由 EHS 处理 |
+| `MANUAL_REVIEW` | `MANUAL_REVIEW_REQUIRED`、`INSUFFICIENT_DATA`、`EXTRACTION_FAILED` | 存在待核实线索、资料不足或抽取异常 |
+| `SYSTEM_ERROR` | `SYSTEM_ERROR` | 服务或上游处理失败，不能据此归责供应商 |
+
+## 快速启动 Python 服务
+
+### 1. 准备外部目录
+
+使用 UTF-8 编码的 `cn_hazard_catalog_index.json`。下例是虚构的结构示意，仅说明字段关系，不能用作审核目录或复现回归测试。
+
+```json
+{
+  "meta": {"counts": {"total_entries": 1}, "verified_date": "YYYY-MM-DD"},
+  "entries": {
+    "DEMO-001": {
+      "entry_id": "DEMO-001", "display_seq": "示例序号",
+      "name_raw": "示例物质", "base_name": "示例物质",
+      "aliases": [], "cas_list": ["CAS_PLACEHOLDER"],
+      "is_highly_toxic": false, "condition_parsed": {"kind": "none"},
+      "sub_items": []
+    }
+  },
+  "by_cas": {"CAS_PLACEHOLDER": ["DEMO-001"]},
+  "by_name_exact": {"示例物质": ["DEMO-001"]},
+  "by_name_base": {"示例物质": ["DEMO-001"]},
+  "footnotes": []
+}
+```
+
+`meta`、非空的 `entries` 和三个反向索引均为对象。每个索引值须为条目 ID 数组，所有 ID 都必须存在于 `entries`。名称键按 `normalize_name_key` 规范化。真实条目还需按实际情况填写浓度、物态条件与子规格，详见 [catalog_matcher.py](catalog_matcher.py)。服务的结构校验不能证明数据完整性或法规时效。
+
+### 2. 用 Docker 启动
+
+在仓库根目录运行以下 PowerShell 命令。示例假设索引放在仓库同级的 `sds_kb` 目录，实际位置不同时修改第一行。镜像只安装 Python 3.12 环境与 PyMuPDF 2.3，运行时只读挂载源码和索引。建议将真实配置保存在仓库外。
+
+```powershell
+$catalog = (Resolve-Path '../sds_kb/cn_hazard_catalog_index.json').Path
+$source = (Get-Location).Path
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker build -t sds-engine:2.3.1-beta .
+docker run -d --name sds-engine --env-file .env `
+  -p 127.0.0.1:18000:18000 `
+  --mount "type=bind,source=$source,target=/app,readonly" `
+  --mount "type=bind,source=$catalog,target=/data/cn_hazard_catalog_index.json,readonly" `
+  sds-engine:2.3.1-beta
+Invoke-RestMethod http://127.0.0.1:18000/health
+```
+
+[.env.example](.env.example) 配置容器内的 `HOST`、`PORT`、`MAX_REQUEST_BYTES`（默认 25 MiB）和 `HAZARD_CATALOG_PATH`。由 Docker 的 `--env-file` 注入。未设置索引变量时，程序在 `catalog_matcher.py` 同目录查找索引。保持容器端口 18000 以匹配镜像健康检查。修改宿主源码后重启对应容器。
+
+- 正常时 `/health` 返回 200，确认 `catalog_ready` 和 `pdf_text_ready` 均为真。目录缺失或索引无效时返回 503，`/audit` 报 `CATALOG_UNAVAILABLE`。
+- 扫描件 OCR 和视觉模型暂停。独立 `POST /ocr` 返回 503，健康响应固定为 `ocr_ready=false`、`ocr_status="paused"`。PDF 组件状态由 `pdf_text_ready` 单独报告。
+- `POST /extract-text` 接受原始 PDF 或 multipart 的 `file` 字段。最多 100 页、500000 字符。加密、文字不足或超限会被拒绝，混合文档中检测到的文字层不完整页面会提示人工处理。
+
+### 3. 离线运行测试
+
+```powershell
+docker exec -w /app sds-engine python -m unittest discover -q
+```
+
+完整测试依赖与基线一致的目录，包含 2833 条记录和指定子项的断言。缺少 PyMuPDF 会跳过 7 项 PDF 测试。单元测试使用本地合成数据、回环 HTTP 和模拟响应，无需模型或飞书凭据。
+
+## 在 Dify 中搭建工作流
+
+[dify_workflow_reference.json](dify_workflow_reference.json) 包含 `nodes`、`edges`、`viewport`。请新建工作流并按上图顺序搭建，在画布中重新选择对应节点变量。若已有完整且可信的 Dify DSL，可先导入该 DSL，再对照下表检查映射。
+
+让 Dify 发起 HTTP 请求的服务与引擎接入同一个 Docker 网络，并确保它能解析 `sds-engine`。可用 `docker network connect <Dify网络名> sds-engine` 加入现有网络。参考地址为 `http://sds-engine:18000`，容器内的 localhost 指向自身。
+
+| 节点 | 配置和变量来源 |
+|---|---|
+| 1 → 2 | 必填文件 `sds_file` → POST `/extract-text` 的 multipart 字段 `file` |
+| 3 | [抽取提示](extraction_prompt.txt) 作为系统提示，输入节点 2 的 `body` |
+| 4 | POST `/audit`，`sds_json` 取 3.text，`raw_text` 取 2.body |
+| 5 | [语义提示](semantic_prompt.txt) 作为系统提示，输入 4.body，仅复核其中的 `semantic_source` |
+| 6 | POST `/finalize`，`audit_body` 取 4.body，`llm_semantic_output` 取 5.text |
+| 7 | 使用 [dify_adapter.py](dify_adapter.py)，把 6.body 和 6.status_code 分别传给 `finalize_body` 与 `finalize_http_status` |
+| 8 | 以 7.feishu_payload 为 JSON 请求体，自动重试关闭。离线演示使用模拟节点 |
+| 9 | POST `/verify-delivery`，`http_status` 取 8.status_code，`response_body` 取 8.body，`final_status` 取 7.final_status |
+| 10 | 输出节点 7 的报告、分类、中英文状态信息，以及 9.body 对应的 `notification_result` |
+
+节点 4、6、9 使用表单编码 `application/x-www-form-urlencoded`。两个模型节点的参考配置为 OpenAI API 兼容插件、`deepseek-v4.1-flash-1214`、温度 0、输出上限 8192 token，关闭思考和视觉。供应商及凭据在 Dify 内配置。实际模型调用会把文档内容传给配置的提供方，请先确认数据授权。
+
+飞书参考地址末尾为 `REPLACE_WITH_YOUR_WEBHOOK`。不要向占位地址发送请求。离线测试时替换为返回固定状态码与响应体的模拟节点。真实接入只在受控环境中配置专用测试群地址，注意红色卡片可能提醒全员。HTTP 200 还要检查业务码，接口成功回执不能证明群成员已看到卡片。送达校验服务异常时保留审核结论并输出 `DELIVERY_UNKNOWN`。
+
+## 验证记录和已知边界
+
+**Beta 容器单元测试共 53 项通过，无跳过。** 保留原 52 项，新增 1 项独立 OCR 路由暂停测试。本次封版没有调用外部模型、真实飞书或视觉接口。
+
+| 范围 | 初审通过 | 不合规 | 人工复核 | 系统异常 |
+|---|---:|---:|---:|---:|
+| 2.3.0 历史 Dify 运行，37 份文字型样本，通知模拟 | 0 | 14 | 23 | 0 |
+| 23af63d 与 Beta 各自离线回放同一批固定输入 | 7 | 14 | 16 | 0 |
+
+两行来自不同阶段。离线对比复用历史文字层与模型结果，清洗前后 37 份审核、裁决与适配输出全部一致，另一个合成正例也一致。原 14 份不合规样本全部保留。**这些数字是输出分布，无法据此推算准确率。** 未建立独立人工标注集，未完成真实测试群卡片的目视验收。
+
+- **E04，模型幻觉。** 模型填入原文不存在的 UN 2038，原文核验识别该异常。抽取错误本身不能作为供应商违规依据。
+- **A07，闪点方法。** 原文写有 230 °C 和 ASTM D92 (COC)，即克利夫兰开口杯法。模型的 `physical_properties.flash_point_method` 误填“闭杯”，Python 的 `flash_point_parsed.method` 为 `UNKNOWN`。历史最终状态为 `MANUAL_REVIEW_REQUIRED`。
+- **E06，字段漏提。** 原文存在沸点区间，模型未填对应数值。复杂跨页、双语引文和表格仍可能导致人工复核。
+- **覆盖范围。** 化学品目录和法规登记表只覆盖有限子集，未全面审定时效与适用范围。目录未命中不能证明安全，电话格式正确也不能证明实际值守。
+
+## 代码阅读顺序
+
+从 [server.py](server.py) 进入 [rules.py](rules.py)，结合 [raw_text_verifier.py](raw_text_verifier.py)、[目录匹配](catalog_matcher.py) 和 [法规登记表](regulation_registry.py) 理解证据来源。再读 [decision.py](decision.py) 的裁决顺序和 [report_guard.py](report_guard.py) 的固定报告。旧版 `/guard-report` 保留兼容，未进入当前十节点主流程。
+
+历史材料见[工作流演进](docs/development-history.md)与[样本回归记录](docs/regression-notes.md)。

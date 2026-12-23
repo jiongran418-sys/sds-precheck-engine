@@ -1,0 +1,3 @@
+# This image installs dependencies only. Source and catalog are read-only mounts.
+**
+!Dockerfile

@@ -1,0 +1,62 @@
+# Environment overrides and local credentials
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+local_config.*
+config.local.*
+*secret*
+*credential*
+*api_key*
+*apikey*
+*token*
+*webhook*
+*.key
+*.pem
+
+# Python environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+
+# Runtime output
+*.log
+logs/
+tmp/
+temp/
+work/
+runtime_*.json
+*_results.json
+*_results_*.json
+*_summary.json
+*_summary_*.json
+*_results/
+evaluation_outputs/
+backups/
+
+# Private SDS files and external catalog
+*.[pP][dD][fF]
+sds_dirty_dataset/
+datasets/
+samples_private/
+cn_hazard_catalog_index.json
+
+# Local Dify exports (keep the sanitized reference)
+workflow_*.json
+*workflow*.yml
+*workflow*.yaml
+dify_*.json
+dify_*.yml
+dify_*.yaml
+dify_exports/
+!dify_workflow_reference.json
