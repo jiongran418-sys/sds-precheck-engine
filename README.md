@@ -148,4 +148,6 @@ docker exec -w /app sds-engine python -m unittest discover -q
 
 `/health` 返回引擎版本。响应中的 `schema_version` 表示接口契约版本，普通审核及最终裁决为 2.3.0，旧版审核异常响应保留 2.1.0。
 
-本项目采用 [AGPL-3.0-only](LICENSE)。依赖 [PyMuPDF 2.3](https://pypi.org/project/PyMuPDF/2.3/) 另有 AGPLv3 或 Artifex 商业许可。项目许可不包含外部化学品目录、第三方 SDS 文件。
+本仓库的原创代码和文档采用 [MIT 许可证](LICENSE)。外部化学品目录和第三方 SDS 文件不在授权范围内。
+
+Docker 镜像安装的 [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) 另行授权。分发含该依赖的应用或用它提供在线服务时，请遵守 [AGPLv3 的适用要求或取得 Artifex 商业许可](https://artifex.com/licensing/)。

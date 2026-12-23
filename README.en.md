@@ -148,4 +148,6 @@ For historical context, see [Workflow Evolution](docs/development-history.en.md)
 
 The release version is in `/health`. Response `schema_version` identifies the existing payload contract (2.3.0 for normal audits and finalization, 2.1.0 for the legacy audit error envelope).
 
-This project is licensed under [AGPL-3.0-only](LICENSE). [PyMuPDF 2.3](https://pypi.org/project/PyMuPDF/2.3/) is separately available under AGPLv3 or an Artifex commercial license. The external catalog and third-party SDS files are not distributed under this project license.
+The original code and documentation in this repository are licensed under the [MIT License](LICENSE). The license excludes the external chemical catalog and third-party SDS files.
+
+The Docker image installs [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) under a separate license. When distributing an application with PyMuPDF or using it to provide an online service, follow the [applicable AGPLv3 requirements or obtain a commercial license from Artifex](https://artifex.com/licensing/).
