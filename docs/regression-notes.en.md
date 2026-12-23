@@ -82,8 +82,12 @@ At that stage the main pipeline read text layers only, routing low-text or image
 
 ## Beta Offline Comparison
 
-Using the same catalog, fixed date `2026-12-23`, and the 37 historical text layers, model extractions, and semantic outputs above, `run_audit`, `finalize_decision`, and the Dify adapter were replayed on both `23af63d` and Beta, plus 1 synthetic ethanol positive fixture. Comparing key-sorted full JSON outputs showed all 38 cases matched identically before and after cleanup. This replay did not re-extract PDFs, call LLMs, or send notifications.
+Using the same catalog, fixed date `2026-12-23`, and the 37 historical text layers, model extractions, and semantic outputs above, `run_audit`, `finalize_decision`, and the Dify adapter were replayed on both the internal development baseline `23af63d` (outside the public Git history) and v2.3.1-beta, plus 1 synthetic ethanol positive fixture. Comparing key-sorted full JSON outputs showed all 38 cases matched identically before and after cleanup. This replay did not re-extract PDFs, call LLMs, or send notifications.
 
 The 37 offline samples produced 14 `NONCOMPLIANT`, 16 `MANUAL_REVIEW`, and 7 `PASSED`. All 14 originally noncompliant samples remained blocked. The 7 passing samples (`A01`, `A05`, `A08`, `B06`, `C07`, `C09`, `F02`) came from the same historical batch and have not yet been independently labeled by human reviewers. The synthetic positive fixture is counted separately.
 
 In `A07`'s historical Section 9 text layer, the source stated `230 °C` and `ASTM D92 (COC)` (Cleveland Open Cup). The model mistakenly extracted `"闭杯"` (closed cup) into `physical_properties.flash_point_method`, whereas after raw-text verification `flash_point_parsed.method` was `UNKNOWN`, resulting in `MANUAL_REVIEW_REQUIRED`. These two fields belong to different processing stages, so `UNKNOWN` must not be described as the raw model output.
+
+## v2.3.2-beta catalog regression
+
+With the reference catalog, the 37 frozen inputs and one synthetic positive control produced identical audit, finalization and adapter JSON in both public versions. With only the README example, v2.3.1-beta moved A03, C01 and E02 from manual review to pass. Version 2.3.2-beta rejects this index before deciding any of the 37 cases. The result is a system error, never a supplier finding.

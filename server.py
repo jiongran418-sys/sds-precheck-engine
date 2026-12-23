@@ -36,7 +36,7 @@ except ImportError:
 
 CATALOG, CATALOG_ERROR = load_and_verify_catalog(DEFAULT_INDEX_PATH)
 MAX_REQUEST_BYTES = int(os.environ.get("MAX_REQUEST_BYTES", str(25 * 1024 * 1024)))
-ENGINE_VERSION = "2.3.1-beta"
+ENGINE_VERSION = "2.3.2-beta"
 
 
 def sanitize_error_message(msg: str) -> str:

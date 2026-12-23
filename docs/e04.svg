@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 252" width="1120" height="252" role="img" aria-labelledby="title">
+<title id="title">E04 原文核验发现 UN 2038 不在原文中 / UN 2038 absent from the source text</title>
+<rect width="1120" height="252" rx="14" fill="#f2f6fb"/>
+<g font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#133452">
+<text x="30" y="40" font-size="20" font-weight="bold">E04　原文核验 / Evidence check</text>
+<path d="M30 60H1090 M305 80V180 M650 80V180" stroke="#b1c6d7"/>
+<g font-size="18" fill="#445e72">
+<text x="30" y="98">模型抽取 / Extracted</text>
+<text x="338" y="98">文字层检索 / Source match</text>
+<text x="682" y="98">证据核验 / Verification</text>
+</g>
+<g font-weight="bold" font-size="29">
+<text x="30" y="150">UN 2038</text>
+<text x="338" y="150">0 次 / No match</text>
+<text x="682" y="150" fill="#9e440d">抽取异常 / Extraction error</text>
+</g>
+<text x="30" y="218" font-size="18">单字段证据，不代表整份 SDS 的裁决。 One field only. The document verdict uses all findings.</text>
+</g></svg>

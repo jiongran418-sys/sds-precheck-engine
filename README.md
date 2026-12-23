@@ -2,26 +2,34 @@
 
 > **语言 / Language**: **简体中文** | [English](README.en.md)
 
-**v2.3.1-beta** 面向带文字层的中文化学品安全技术说明书（SDS）。上传一份 PDF 后，系统输出初审报告、审核状态和独立的通知结果。初审通过只表示已通过当前预检，采购或入库决策仍需 EHS 专业人员终审。
+**v2.3.2-beta** 面向带文字层的中文化学品安全技术说明书（SDS）。上传一份 PDF 后，系统输出初审报告、审核状态和独立的通知结果。初审通过只表示已通过当前预检，采购或入库决策仍需 EHS 专业人员终审。
 
 项目用两个模型节点处理结构化抽取和限定语义复核。Python 回到原文核查证据、执行确定性规则、统一裁决并生成报告。模型提出的冲突进入人工复核，不能单独触发供应商退回。
 
-> 完整运行需要自行提供 V2 化学品目录索引。仓库不分发第三方 SDS、目录数据、模型凭据或机器人地址。Dify 文件是脱敏的节点参考配置，无法直接作为完整 DSL 导入。
+> 完整审核只接受与本版本回归基线一致的目录快照。仓库不分发第三方 SDS、目录数据、模型凭据或机器人地址。Dify 文件是脱敏的节点参考配置，无法直接作为完整 DSL 导入。
+
+## 先跑离线演示
+
+在仓库根目录用 Python 3.12 运行下列命令。无需模型、密钥、目录、PDF 或第三方 Python 包。演示只用合成文本核对抽取证据，不作正式放行。
+
+```bash
+python demo.py
+```
+
+合成样本第 14 节写的是 UN1170。将模型抽取值换成 UN2038，核验器会指出原文中不存在该编号。[查看使用基线目录另行生成的完整初审报告](docs/example-report.md)。
+
+![历史样本 E04 单字段核验结果，已脱敏重绘](docs/e04.svg)
+
+要进一步验证 PDF、OCR 暂停和目录保护，可在虚拟环境中运行下列 12 项测试，无需私有目录。
+
+```bash
+python -m pip install pymupdf==2.3
+python -m unittest -q test_pdf_text test_catalog_integrity
+```
 
 ## 十节点工作流
 
-```mermaid
-flowchart TD
-    A["01 上传 SDS PDF"] --> B["02 Python /extract-text 读取文字层"]
-    B --> C["03 AI 抽取结构化字段"]
-    C --> D["04 Python /audit 原文核验与硬规则"]
-    D --> E["05 AI 复核第 2、5、10、14 节"]
-    E --> F["06 Python /finalize 统一裁决、报告和卡片"]
-    F --> G["07 Dify 代码节点校验并读取结果"]
-    G --> H["08 飞书通知"]
-    H --> I["09 Python /verify-delivery 检查回执"]
-    I --> J["10 输出报告、审核状态和通知结果"]
-```
+![由脱敏 Dify 节点配置绘制的十节点流程图](docs/workflow.svg)
 
 图中箭头表示执行顺序。第 4 节点同时读取第 2 节点原文和第 3 节点抽取结果，第 6 节点同时读取第 4、5 节点的结果。语义复核仅涉及消防与禁配物、GHS 与运输分类、限定章节的翻译一致性。逐字引文核验可以确认来源，无法独立证明语义判断正确。
 
@@ -36,11 +44,13 @@ flowchart TD
 
 ### 1. 准备外部目录
 
+服务核对结构版本、实际条数和已固定的内容指纹。指纹使用去除本地路径后按键排序、紧凑编码的 UTF-8 JSON 计算 SHA-256。只有经核验的 2833 条基线快照可用。示例或其他版本的目录会使 `/health` 返回 503，`/audit` 返回 `CATALOG_UNAVAILABLE`。更新目录时须先核对数据来源并完成回归，再更新 [catalog_matcher.py](catalog_matcher.py) 的基线指纹。
+
 使用 UTF-8 编码的 `cn_hazard_catalog_index.json`。下例是虚构的结构示意，仅说明字段关系，不能用作审核目录或复现回归测试。
 
 ```json
 {
-  "meta": {"counts": {"total_entries": 1}, "verified_date": "YYYY-MM-DD"},
+  "meta": {"schema_version": "2.0.0", "counts": {"total_entries": 1}, "verified_date": "YYYY-MM-DD"},
   "entries": {
     "DEMO-001": {
       "entry_id": "DEMO-001", "display_seq": "示例序号",
@@ -67,12 +77,12 @@ flowchart TD
 $catalog = (Resolve-Path '../sds_kb/cn_hazard_catalog_index.json').Path
 $source = (Get-Location).Path
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker build -t sds-engine:2.3.1-beta .
+docker build -t sds-engine:2.3.2-beta .
 docker run -d --name sds-engine --env-file .env `
   -p 127.0.0.1:18000:18000 `
   --mount "type=bind,source=$source,target=/app,readonly" `
   --mount "type=bind,source=$catalog,target=/data/cn_hazard_catalog_index.json,readonly" `
-  sds-engine:2.3.1-beta
+  sds-engine:2.3.2-beta
 Invoke-RestMethod http://127.0.0.1:18000/health
 ```
 
@@ -110,18 +120,18 @@ docker exec -w /app sds-engine python -m unittest discover -q
 
 节点 4、6、9 使用表单编码 `application/x-www-form-urlencoded`。两个模型节点的参考配置为 OpenAI API 兼容插件、`deepseek-v4.1-flash-1214`、温度 0、输出上限 8192 token，关闭思考和视觉。供应商及凭据在 Dify 内配置。实际模型调用会把文档内容传给配置的提供方，请先确认数据授权。
 
-飞书参考地址末尾为 `REPLACE_WITH_YOUR_WEBHOOK`。不要向占位地址发送请求。离线测试时替换为返回固定状态码与响应体的模拟节点。真实接入只在受控环境中配置专用测试群地址，注意红色卡片可能提醒全员。HTTP 200 还要检查业务码，接口成功回执不能证明群成员已看到卡片。送达校验服务异常时保留审核结论并输出 `DELIVERY_UNKNOWN`。
+飞书参考地址末尾为 `REPLACE_WITH_YOUR_WEBHOOK`。不要向占位地址发送请求。离线测试时替换为返回固定状态码与响应体的模拟节点。真实接入只在受控环境中配置专用测试群地址，注意红色卡片可能提醒全员。HTTP 200 还要检查业务码，接口成功回执不能证明群成员已看到卡片。HTTP 或业务码失败时引擎返回 `DELIVERY_FAILED`。校验服务不可用时 Dify 兜底输出 `DELIVERY_UNKNOWN`。两者均保留审核结论。
 
 ## 验证记录和已知边界
 
-**Beta 容器单元测试共 53 项通过，无跳过。** 保留原 52 项，新增 1 项独立 OCR 路由暂停测试。本次封版没有调用外部模型、真实飞书或视觉接口。
+**容器内 57 项测试通过，无跳过。** 保留原 53 项，新增目录版本错误、数量不符、结构自洽但不完整、数量正确但内容不符四项回归。本次封版没有调用外部模型、真实飞书或视觉接口。
 
 | 范围 | 初审通过 | 不合规 | 人工复核 | 系统异常 |
 |---|---:|---:|---:|---:|
 | 2.3.0 历史 Dify 运行，37 份文字型样本，通知模拟 | 0 | 14 | 23 | 0 |
-| 23af63d 与 Beta 各自离线回放同一批固定输入 | 7 | 14 | 16 | 0 |
+| v2.3.1-beta 与 v2.3.2-beta 使用基线目录离线回放 | 7 | 14 | 16 | 0 |
 
-两行来自不同阶段。离线对比复用历史文字层与模型结果，清洗前后 37 份审核、裁决与适配输出全部一致，另一个合成正例也一致。原 14 份不合规样本全部保留。**这些数字是输出分布，无法据此推算准确率。** 未建立独立人工标注集，未完成真实测试群卡片的目视验收。
+表中两组均使用基线目录。另用单条示例目录对比时，旧版多放行了 A03、C01、E02，新版对 37 份输入均返回系统异常。离线对比复用历史文字层与模型结果，清洗前后 37 份审核、裁决与适配输出全部一致，另一个合成正例也一致。原 14 份不合规样本全部保留。**这些数字是输出分布，无法据此推算准确率。** 未建立独立人工标注集，未完成真实测试群卡片的目视验收。
 
 - **E04，模型幻觉。** 模型填入原文不存在的 UN 2038，原文核验识别该异常。抽取错误本身不能作为供应商违规依据。
 - **A07，闪点方法。** 原文写有 230 °C 和 ASTM D92 (COC)，即克利夫兰开口杯法。模型的 `physical_properties.flash_point_method` 误填“闭杯”，Python 的 `flash_point_parsed.method` 为 `UNKNOWN`。历史最终状态为 `MANUAL_REVIEW_REQUIRED`。
@@ -133,3 +143,9 @@ docker exec -w /app sds-engine python -m unittest discover -q
 从 [server.py](server.py) 进入 [rules.py](rules.py)，结合 [raw_text_verifier.py](raw_text_verifier.py)、[目录匹配](catalog_matcher.py) 和 [法规登记表](regulation_registry.py) 理解证据来源。再读 [decision.py](decision.py) 的裁决顺序和 [report_guard.py](report_guard.py) 的固定报告。旧版 `/guard-report` 保留兼容，未进入当前十节点主流程。
 
 历史材料见[工作流演进](docs/development-history.md)与[样本回归记录](docs/regression-notes.md)。
+
+## 版本及许可
+
+`/health` 返回引擎版本。响应中的 `schema_version` 表示接口契约版本，普通审核及最终裁决为 2.3.0，旧版审核异常响应保留 2.1.0。
+
+本项目采用 [AGPL-3.0-only](LICENSE)。依赖 [PyMuPDF 2.3](https://pypi.org/project/PyMuPDF/2.3/) 另有 AGPLv3 或 Artifex 商业许可。项目许可不包含外部化学品目录、第三方 SDS 文件。

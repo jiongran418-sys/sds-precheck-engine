@@ -2,26 +2,34 @@
 
 > **Language / 语言**: [简体中文](README.md) | **English**
 
-**v2.3.1-beta** is built for Chinese-language chemical Safety Data Sheets (SDS) that contain an embedded text layer. Given an uploaded PDF, the system outputs a precheck report, an audit status, and an independent notification delivery result. A passing precheck only indicates the document cleared the current automated checks; procurement or warehouse intake decisions still require final review by qualified EHS personnel.
+**v2.3.2-beta** is built for Chinese-language chemical Safety Data Sheets (SDS) that contain an embedded text layer. Given an uploaded PDF, the system outputs a precheck report, an audit status, and an independent notification delivery result. A passing precheck only indicates the document cleared the current automated checks; procurement or warehouse intake decisions still require final review by qualified EHS personnel.
 
 The workflow uses two LLM nodes for structured extraction and scoped semantic cross-checking. Python verifies extracted evidence against the source text, enforces deterministic rules, makes the single final decision, and renders the fixed report. Conflicts flagged solely by the model are routed to manual review and cannot independently trigger supplier rejection.
 
-> Running the full service requires providing your own V2 chemical hazard catalog index. This repository does not distribute third-party SDS files, catalog data, model credentials, or bot webhook URLs. The Dify JSON file is a sanitized node-graph reference and cannot be imported directly as a complete Dify DSL.
+> Running the full service requires the exact reference catalog snapshot, which is not distributed here. This repository does not distribute third-party SDS files, catalog data, model credentials, or bot webhook URLs. The Dify JSON file is a sanitized node-graph reference and cannot be imported directly as a complete Dify DSL.
+
+## Try the offline demo
+
+Use Python 3.12 from the repository root. The demo requires no credentials, catalog, PDF, or third-party Python packages. It checks a synthetic document against two simulated extractions. It never issues an approval.
+
+```bash
+python demo.py
+```
+
+The source contains UN1170. Changing the extracted value to UN2038 triggers a source mismatch. [Read the full synthetic audit report](docs/example-report.md) generated separately with the reference catalog.
+
+![E04 historical field evidence, redrawn without supplier data](docs/e04.svg)
+
+For a public test subset, install PyMuPDF in a virtual environment. All 12 tests run without the private catalog.
+
+```bash
+python -m pip install pymupdf==2.3
+python -m unittest -q test_pdf_text test_catalog_integrity
+```
 
 ## 10-Node Workflow
 
-```mermaid
-flowchart TD
-    A["01 Upload SDS PDF"] --> B["02 Python /extract-text Read Text Layer"]
-    B --> C["03 LLM Structured Extraction"]
-    C --> D["04 Python /audit Raw-Text Verification & Hard Rules"]
-    D --> E["05 LLM Review Sections 2, 5, 10, 14"]
-    E --> F["06 Python /finalize Unified Decision, Report & Card"]
-    F --> G["07 Dify Code Node Validate & Parse Result"]
-    G --> H["08 Feishu Notification"]
-    H --> I["09 Python /verify-delivery Check Receipt"]
-    I --> J["10 Output Report, Audit Status & Delivery Result"]
-```
+![Ten nodes in execution order, drawn from the sanitized Dify graph](docs/workflow.svg)
 
 Arrows indicate execution order. Node 4 reads both the extracted source text from Node 2 and the structured extraction from Node 3; Node 6 reads the outputs of both Node 4 and Node 5. Semantic cross-checking is strictly limited to firefighting vs. incompatibility, GHS vs. transport classification, and translation consistency within the scoped sections. Verbatim quote verification confirms that the cited text exists in the source, but cannot independently prove that the model's semantic judgment is correct.
 
@@ -36,11 +44,13 @@ Arrows indicate execution order. Node 4 reads both the extracted source text fro
 
 ### 1. Prepare External Catalog Index
 
+The engine verifies schema version, entry count and a pinned SHA-256 digest of normalized JSON (sorted keys, compact UTF-8, excluding the local path). Only the approved 2,833-entry snapshot matches. An example or a different catalog yields HTTP 503 on `/health` and `CATALOG_UNAVAILABLE` on `/audit`. Review the data source and repeat regression testing before updating the reference digest in [catalog_matcher.py](catalog_matcher.py).
+
 Provide a UTF-8 encoded `cn_hazard_catalog_index.json`. The example below is a fictitious schema illustration showing field relationships only; it cannot be used as a real audit catalog or to reproduce regression tests.
 
 ```json
 {
-  "meta": {"counts": {"total_entries": 1}, "verified_date": "YYYY-MM-DD"},
+  "meta": {"schema_version": "2.0.0", "counts": {"total_entries": 1}, "verified_date": "YYYY-MM-DD"},
   "entries": {
     "DEMO-001": {
       "entry_id": "DEMO-001", "display_seq": "Example Seq",
@@ -51,8 +61,8 @@ Provide a UTF-8 encoded `cn_hazard_catalog_index.json`. The example below is a f
     }
   },
   "by_cas": {"CAS_PLACEHOLDER": ["DEMO-001"]},
-  "by_name_exact": {"Example Substance": ["DEMO-001"]},
-  "by_name_base": {"Example Substance": ["DEMO-001"]},
+  "by_name_exact": {"example substance": ["DEMO-001"]},
+  "by_name_base": {"example substance": ["DEMO-001"]},
   "footnotes": []
 }
 ```
@@ -67,18 +77,18 @@ Run the following PowerShell commands from the repository root. The example assu
 $catalog = (Resolve-Path '../sds_kb/cn_hazard_catalog_index.json').Path
 $source = (Get-Location).Path
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker build -t sds-engine:2.3.1-beta .
+docker build -t sds-engine:2.3.2-beta .
 docker run -d --name sds-engine --env-file .env `
   -p 127.0.0.1:18000:18000 `
   --mount "type=bind,source=$source,target=/app,readonly" `
   --mount "type=bind,source=$catalog,target=/data/cn_hazard_catalog_index.json,readonly" `
-  sds-engine:2.3.1-beta
+  sds-engine:2.3.2-beta
 Invoke-RestMethod http://127.0.0.1:18000/health
 ```
 
 [.env.example](.env.example) configures `HOST`, `PORT`, `MAX_REQUEST_BYTES` (default 25 MiB), and `HAZARD_CATALOG_PATH` inside the container via Docker `--env-file`. If `HAZARD_CATALOG_PATH` is unset, the service looks for `cn_hazard_catalog_index.json` alongside `catalog_matcher.py`. Keep container port 18000 to match the image `HEALTHCHECK`. Restart the container after modifying host source files.
 
-- When healthy, `/health` returns HTTP 200 with both `catalog_ready` and `pdf_text_ready` set to `true`. If the catalog is missing or invalid, `/health` returns 503 and `/audit` reports `CATALOG_UNAVAILABLE`.
+- HTTP 200 on `/health` indicates catalog readiness. Check `pdf_text_ready` separately before uploading a PDF. If the catalog is missing or invalid, `/health` returns 503 and `/audit` reports `CATALOG_UNAVAILABLE`.
 - Scanned-PDF OCR and vision models are paused. The standalone `POST /ocr` route always returns 503, and `/health` reports `ocr_ready=false` and `ocr_status="paused"`. PDF text-layer readiness is reported separately via `pdf_text_ready`.
 - `POST /extract-text` accepts raw PDF bytes or a multipart `file` field, up to 100 pages and 500,000 characters. Encrypted PDFs, documents with insufficient readable text, or oversized files are rejected; image-only pages in hybrid PDFs are flagged for manual review.
 
@@ -110,18 +120,18 @@ Connect the Dify service that issues HTTP requests and the `sds-engine` containe
 
 Nodes 4, 6, and 9 use `application/x-www-form-urlencoded`. Both LLM nodes reference the OpenAI-API-compatible plugin with `deepseek-v4.1-flash-1214`, `temperature: 0`, `max_tokens: 8192`, and both thinking mode and vision disabled. Providers and credentials are configured inside Dify. Live model calls send document contents to the configured provider—verify data authorization before enabling.
 
-The Feishu reference URL ends with `REPLACE_WITH_YOUR_WEBHOOK`. Do not send requests to this placeholder. Replace it with a mock node returning a fixed HTTP status and body for offline testing. Only configure a dedicated test-group webhook in controlled environments, and note that red cards may mention `@all`. Even on HTTP 200, business response codes must be verified, and an API receipt still does not prove human recipients saw the card. If delivery verification fails, the audit verdict is preserved and `DELIVERY_UNKNOWN` is returned.
+The Feishu reference URL ends with `REPLACE_WITH_YOUR_WEBHOOK`. Do not send requests to this placeholder. Replace it with a mock node returning a fixed HTTP status and body for offline testing. Only configure a dedicated test-group webhook in controlled environments, and note that red cards may mention `@all`. Even on HTTP 200, business response codes must be verified, and an API receipt still does not prove human recipients saw the card. The engine reports `DELIVERY_FAILED` for HTTP or business-code failures. Dify falls back to `DELIVERY_UNKNOWN` if the verification service is unavailable. Neither status changes the audit verdict.
 
 ## Verification Records & Known Boundaries
 
-**53 unit tests passed inside the Beta container with 0 skipped** (retaining the previous 52 tests plus 1 new test for the paused `/ocr` route). No external LLM, live Feishu webhook, or vision API was called during this release freeze.
+**57 tests passed inside the container with no skips.** The original 53 tests are unchanged. Four new cases reject an unsupported schema, a false count, a small self-consistent index and a different index with the correct count. No external LLM, live Feishu webhook, or vision API was called during this release freeze.
 
 | Scope | Passed | Noncompliant | Manual Review | System Error |
 |---|---:|---:|---:|---:|
 | 2.3.0 historical Dify run (37 text-layer samples, mocked delivery) | 0 | 14 | 23 | 0 |
-| Offline replay of the same frozen inputs on `23af63d` vs. Beta | 7 | 14 | 16 | 0 |
+| Offline replay with the reference catalog, v2.3.1-beta vs. v2.3.2-beta | 7 | 14 | 16 | 0 |
 
-These two rows come from different stages. The offline comparison replayed historical text layers and model outputs: all 37 sample decisions, reports, and adapter outputs matched before and after cleanup, as did 1 additional synthetic positive fixture. All 14 originally noncompliant samples remained blocked. **These figures are output distributions only and cannot be interpreted as accuracy.** No independent human-labeled ground-truth benchmark exists yet, and visual acceptance in a real Feishu test group has not been completed.
+The one-entry example caused three additional passes in v2.3.1-beta. With that example, v2.3.2-beta stops all 37 audits as system errors. The table uses the reference catalog in both rows. The offline comparison replayed historical text layers and model outputs: all 37 sample decisions, reports, and adapter outputs matched before and after cleanup, as did 1 additional synthetic positive fixture. All 14 originally noncompliant samples remained blocked. **These figures are output distributions only and cannot be interpreted as accuracy.** No independent human-labeled ground-truth benchmark exists yet, and visual acceptance in a real Feishu test group has not been completed.
 
 - **E04 (model hallucination):** The model filled in `UN 2038`, which does not appear in the source text. Raw-text verification caught the anomaly; extraction errors alone are not treated as supplier defects.
 - **A07 (flash point test method):** The source text stated `230 °C` and `ASTM D92 (COC)` (Cleveland Open Cup). The model mistakenly extracted `"闭杯"` (closed cup) into `physical_properties.flash_point_method`, while Python's verified `flash_point_parsed.method` was `UNKNOWN`. The historical final status was `MANUAL_REVIEW_REQUIRED`.
@@ -133,3 +143,9 @@ These two rows come from different stages. The offline comparison replayed histo
 Start with [server.py](server.py) and follow into [rules.py](rules.py), together with [raw_text_verifier.py](raw_text_verifier.py), [catalog_matcher.py](catalog_matcher.py), and [regulation_registry.py](regulation_registry.py) to trace evidence handling. Then read [decision.py](decision.py) for adjudication precedence and [report_guard.py](report_guard.py) for fixed report rendering. The legacy `/guard-report` endpoint is retained for compatibility and is not part of the current 10-node main workflow.
 
 For historical context, see [Workflow Evolution](docs/development-history.en.md) and [Sample Regression Notes](docs/regression-notes.en.md).
+
+## Versions and license
+
+The release version is in `/health`. Response `schema_version` identifies the existing payload contract (2.3.0 for normal audits and finalization, 2.1.0 for the legacy audit error envelope).
+
+This project is licensed under [AGPL-3.0-only](LICENSE). [PyMuPDF 2.3](https://pypi.org/project/PyMuPDF/2.3/) is separately available under AGPLv3 or an Artifex commercial license. The external catalog and third-party SDS files are not distributed under this project license.

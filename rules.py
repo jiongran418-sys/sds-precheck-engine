@@ -20,6 +20,7 @@ import unicodedata
 from datetime import date
 
 from catalog_matcher import (
+    catalog_snapshot_error,
     is_cbi_text,
     match_component_to_catalog,
     normalize_and_validate_cas,
@@ -913,7 +914,7 @@ def check_components_catalog_and_mixture(
             )
         elif cov_status == "NOT_IN_CATALOG_VERIFIED_CAS":
             human_boundaries.append(
-                f"组分「{comp_name} ({cas_info['normalized']})」经核对未在当前 2833 条《危化品目录》中单独列名；注意“未单独列名”不代表无任何 GHS 毒理危害，系统未接入商业全量毒理库"
+                f"组分「{comp_name} ({cas_info['normalized']})」经核对未在当前 {len(catalog['entries'])} 条《危化品目录》中单独列名；注意“未单独列名”不代表无任何 GHS 毒理危害，系统未接入商业全量毒理库"
             )
 
         r_status = match_res["resolved_status"]
@@ -1173,7 +1174,9 @@ def run_audit(
 ) -> dict:
     today = today or date.today()
 
-    if catalog is None:
+    if catalog is not None:
+        catalog_error = catalog_snapshot_error(catalog)
+    if catalog is None or catalog_error:
         return _build_system_error_result(
             error_code="CATALOG_UNAVAILABLE",
             message=f"本地规则引擎目录索引未就绪：{catalog_error or '未加载'}",
@@ -1183,7 +1186,7 @@ def run_audit(
 
     counts = (catalog.get("meta") or {}).get("counts") or {}
     coverage = (
-        f"已加载 {counts.get('total_entries', 0)} 条目录记录"
+        f"已加载 {len(catalog['entries'])} 条目录记录"
         f"（含 {counts.get('total_sub_items', 0)} 条子规格、{counts.get('unique_cas', 0)} 个唯一CAS、"
         f"{counts.get('highly_toxic_entries', 0)} 条独立剧毒标注；含2015版+2022第8号+2026第3号公告）"
     )

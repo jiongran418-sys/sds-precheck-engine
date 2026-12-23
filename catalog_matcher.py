@@ -1,6 +1,7 @@
 """
 危化品目录加载、完整性验证、CAS 校验与身份一致性检查、多候选匹配、条件化浓度评估与数据库覆盖状态分级。
 """
+import hashlib
 import json
 import os
 import re
@@ -8,6 +9,10 @@ import unicodedata
 from pathlib import Path
 
 DEFAULT_INDEX_PATH = Path(os.environ.get("HAZARD_CATALOG_PATH", Path(__file__).with_name("cn_hazard_catalog_index.json")))
+
+# 固定回归基线的内容指纹。更新目录须独立核对来源并重跑回归，不能从待加载文件读取预期值。
+CATALOG_SCHEMA = "2.0.0"
+CATALOG_SHA256 = "2667bf88f8eea936c13de22e99f4657076ca0f097fb02cc1088ee9a9e6ca4bcf"
 
 CBI_PLACEHOLDER_PATTERNS = (
     "商业秘密", "商业保密", "保密", "机密", "未公开", "专有", "专利成分",
@@ -39,6 +44,30 @@ def strip_parentheses(name: str) -> str:
     return re.sub(r"[（(][^）)]*[）)]", "", s).strip()
 
 
+def catalog_snapshot_error(catalog: dict) -> str | None:
+    """同时保护文件加载和直接传字典的审核入口。忽略本地路径与 JSON 排版。"""
+    if not isinstance(catalog, dict) or not isinstance(catalog.get("meta"), dict):
+        return "目录缺少元数据"
+    meta = catalog["meta"]
+    if meta.get("schema_version") != CATALOG_SCHEMA:
+        return "目录结构版本与审核基线不符"
+    entries = catalog.get("entries")
+    counts = meta.get("counts")
+    if not isinstance(entries, dict) or not entries or not isinstance(counts, dict):
+        return "目录条目或统计缺失"
+    if len(entries) != counts.get("total_entries"):
+        return "目录实际条数与声明不一致"
+    try:
+        snapshot = {k: v for k, v in catalog.items() if k != "path"}
+        data = json.dumps(snapshot, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(data.encode("utf-8")).hexdigest()
+    except (TypeError, ValueError, RecursionError):
+        return "目录格式无效"
+    if digest != CATALOG_SHA256:
+        return "目录内容与已核验的回归基线不符，已暂停审核"
+    return None
+
+
 def load_and_verify_catalog(path: Path = DEFAULT_INDEX_PATH) -> tuple[dict | None, str | None]:
     """加载 V2 目录索引并执行结构与反向索引完整性验证。"""
     try:
@@ -63,6 +92,9 @@ def load_and_verify_catalog(path: Path = DEFAULT_INDEX_PATH) -> tuple[dict | Non
                 for eid in v:
                     if eid not in entries:
                         return None, f"目录索引 {idx_name}[{k}] 引用了不存在的条目 {eid}"
+        error = catalog_snapshot_error(raw)
+        if error:
+            return None, error
         return {
             "meta": meta,
             "footnotes": raw.get("footnotes", []),

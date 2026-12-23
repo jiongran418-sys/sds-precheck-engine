@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# 固定 PyMuPDF 版本（2026-12-23 与容器实测安装版本一致），保证重建镜像可复现
+# 固定 PyMuPDF 版本（2026-12-23 与容器实测安装版本一致），提高构建一致性，基础镜像标签仍会更新
 RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ pymupdf==2.3
 
 EXPOSE 18000
