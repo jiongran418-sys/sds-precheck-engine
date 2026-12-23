@@ -8,25 +8,6 @@ The workflow uses two LLM nodes for structured extraction and scoped semantic cr
 
 > Running the full service requires the exact reference catalog snapshot, which is not distributed here. This repository does not distribute third-party SDS files, catalog data, model credentials, or bot webhook URLs. The Dify JSON file is a sanitized node-graph reference and cannot be imported directly as a complete Dify DSL.
 
-## Try the offline demo
-
-Use Python 3.12 from the repository root. The demo requires no credentials, catalog, PDF, or third-party Python packages. It checks a synthetic document against two simulated extractions. It never issues an approval.
-
-```bash
-python demo.py
-```
-
-The source contains UN1170. Changing the extracted value to UN2038 triggers a source mismatch. [Read the full synthetic audit report](docs/example-report.md) generated separately with the reference catalog.
-
-![E04 historical field evidence, redrawn without supplier data](docs/e04.svg)
-
-For a public test subset, install PyMuPDF in a virtual environment. All 12 tests run without the private catalog.
-
-```bash
-python -m pip install pymupdf==2.3
-python -m unittest -q test_pdf_text test_catalog_integrity
-```
-
 ## 10-Node Workflow
 
 ![Ten nodes in execution order, drawn from the sanitized Dify graph](docs/workflow.svg)
@@ -151,3 +132,22 @@ The release version is in `/health`. Response `schema_version` identifies the ex
 The original code and documentation in this repository are licensed under the [MIT License](LICENSE). The license excludes the external chemical catalog and third-party SDS files.
 
 The Docker image installs [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) under a separate license. When distributing an application with PyMuPDF or using it to provide an online service, follow the [applicable AGPLv3 requirements or obtain a commercial license from Artifex](https://artifex.com/licensing/).
+
+## Try the offline demo
+
+Use Python 3.12 from the repository root. The demo requires no credentials, catalog, PDF, or third-party Python packages. It checks a synthetic document against two simulated extractions. It never issues an approval.
+
+```bash
+python demo.py
+```
+
+The source contains UN1170. Changing the extracted value to UN2038 triggers a source mismatch. [Read the full synthetic audit report](docs/example-report.md) generated separately with the reference catalog.
+
+![E04 historical field evidence, redrawn without supplier data](docs/e04.svg)
+
+For a public test subset, install PyMuPDF in a virtual environment. All 12 tests run without the private catalog.
+
+```bash
+python -m pip install pymupdf==2.3
+python -m unittest -q test_pdf_text test_catalog_integrity
+```

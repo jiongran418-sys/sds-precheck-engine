@@ -8,25 +8,6 @@
 
 > 完整审核只接受与本版本回归基线一致的目录快照。仓库不分发第三方 SDS、目录数据、模型凭据或机器人地址。Dify 文件是脱敏的节点参考配置，无法直接作为完整 DSL 导入。
 
-## 先跑离线演示
-
-在仓库根目录用 Python 3.12 运行下列命令。无需模型、密钥、目录、PDF 或第三方 Python 包。演示只用合成文本核对抽取证据，不作正式放行。
-
-```bash
-python demo.py
-```
-
-合成样本第 14 节写的是 UN1170。将模型抽取值换成 UN2038，核验器会指出原文中不存在该编号。[查看使用基线目录另行生成的完整初审报告](docs/example-report.md)。
-
-![历史样本 E04 单字段核验结果，已脱敏重绘](docs/e04.svg)
-
-要进一步验证 PDF、OCR 暂停和目录保护，可在虚拟环境中运行下列 12 项测试，无需私有目录。
-
-```bash
-python -m pip install pymupdf==2.3
-python -m unittest -q test_pdf_text test_catalog_integrity
-```
-
 ## 十节点工作流
 
 ![由脱敏 Dify 节点配置绘制的十节点流程图](docs/workflow.svg)
@@ -151,3 +132,22 @@ docker exec -w /app sds-engine python -m unittest discover -q
 本仓库的原创代码和文档采用 [MIT 许可证](LICENSE)。外部化学品目录和第三方 SDS 文件不在授权范围内。
 
 Docker 镜像安装的 [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) 另行授权。分发含该依赖的应用或用它提供在线服务时，请遵守 [AGPLv3 的适用要求或取得 Artifex 商业许可](https://artifex.com/licensing/)。
+
+## 先跑离线演示
+
+在仓库根目录用 Python 3.12 运行下列命令。无需模型、密钥、目录、PDF 或第三方 Python 包。演示只用合成文本核对抽取证据，不作正式放行。
+
+```bash
+python demo.py
+```
+
+合成样本第 14 节写的是 UN1170。将模型抽取值换成 UN2038，核验器会指出原文中不存在该编号。[查看使用基线目录另行生成的完整初审报告](docs/example-report.md)。
+
+![历史样本 E04 单字段核验结果，已脱敏重绘](docs/e04.svg)
+
+要进一步验证 PDF、OCR 暂停和目录保护，可在虚拟环境中运行下列 12 项测试，无需私有目录。
+
+```bash
+python -m pip install pymupdf==2.3
+python -m unittest -q test_pdf_text test_catalog_integrity
+```
