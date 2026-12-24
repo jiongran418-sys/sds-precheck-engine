@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 396" width="1200" height="396" role="img" aria-labelledby="title">
-<title id="title">Dify 工作流，十节点顺序执行 / Dify workflow in execution order</title>
-<rect width="1200" height="396" rx="18" fill="#102439"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1432 396" width="1432" height="396" role="img" aria-labelledby="title">
+<title id="title">Dify 工作流，A 版正常路径 / Dify workflow in execution order</title>
+<rect width="1432" height="396" rx="18" fill="#102439"/>
 <g font-family="Arial, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
 <text x="30" y="44" fill="#fff" font-size="24" font-weight="bold">SDS Precheck</text>
 <text x="228" y="43" fill="#a1bcd3" font-size="18">Dify workflow</text>
@@ -37,40 +37,47 @@
 </g>
 <g transform="translate(958 75)">
 <rect width="212" height="118" rx="10" fill="#1c3750"/>
+<text x="15" y="29" font-weight="bold" font-size="18" fill="#7ebeff">04a</text>
+<text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">取出六节原文</text>
+<text x="15" y="95" font-size="17" fill="#cce0f1">semantic_source</text>
+<path fill="#9fbcd4" d="M215 57h7v-5l8 7-8 7v-5h-7z"/>
+</g>
+<g transform="translate(1190 75)">
+<rect width="212" height="118" rx="10" fill="#1c3750"/>
 <text x="15" y="29" font-weight="bold" font-size="18" fill="#c1a6ff">05</text>
-<text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">跨章节语义复核</text>
-<text x="15" y="95" font-size="17" fill="#cce0f1">Sections 2, 5, 10, 14</text>
+<text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">六节五项语义复核</text>
+<text x="15" y="95" font-size="17" fill="#cce0f1">§ 2, 5, 6, 9, 10, 14</text>
 <path fill="#9fbcd4" d="M104 124h4v31h6l-8 10-8-10h6z"/>
 </g>
-<g transform="translate(958 248)">
+<g transform="translate(1190 248)">
 <rect width="212" height="118" rx="10" fill="#1c3750"/>
 <text x="15" y="29" font-weight="bold" font-size="18" fill="#5cddc7">06</text>
 <text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">统一裁决与固定报告</text>
 <text x="15" y="95" font-size="17" fill="#cce0f1">/finalize</text>
 <path fill="#9fbcd4" d="M-3 57h-7v-5l-8 7 8 7v-5h7z"/>
 </g>
-<g transform="translate(726 248)">
+<g transform="translate(958 248)">
 <rect width="212" height="118" rx="10" fill="#1c3750"/>
 <text x="15" y="29" font-weight="bold" font-size="18" fill="#7ebeff">07</text>
 <text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">读取最终结果</text>
 <text x="15" y="95" font-size="17" fill="#cce0f1">Dify adapter</text>
 <path fill="#9fbcd4" d="M-3 57h-7v-5l-8 7 8 7v-5h7z"/>
 </g>
-<g transform="translate(494 248)">
+<g transform="translate(726 248)">
 <rect width="212" height="118" rx="10" fill="#1c3750"/>
 <text x="15" y="29" font-weight="bold" font-size="18" fill="#7ebeff">08</text>
 <text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">飞书通知</text>
 <text x="15" y="95" font-size="17" fill="#cce0f1">Feishu card</text>
 <path fill="#9fbcd4" d="M-3 57h-7v-5l-8 7 8 7v-5h7z"/>
 </g>
-<g transform="translate(262 248)">
+<g transform="translate(494 248)">
 <rect width="212" height="118" rx="10" fill="#1c3750"/>
 <text x="15" y="29" font-weight="bold" font-size="18" fill="#5cddc7">09</text>
 <text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">确认飞书送达</text>
 <text x="15" y="95" font-size="17" fill="#cce0f1">/verify-delivery</text>
 <path fill="#9fbcd4" d="M-3 57h-7v-5l-8 7 8 7v-5h7z"/>
 </g>
-<g transform="translate(30 248)">
+<g transform="translate(262 248)">
 <rect width="212" height="118" rx="10" fill="#1c3750"/>
 <text x="15" y="29" font-weight="bold" font-size="18" fill="#7ebeff">10</text>
 <text x="15" y="64" font-size="19" font-weight="bold" fill="#fff">输出</text>

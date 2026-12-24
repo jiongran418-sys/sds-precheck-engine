@@ -97,6 +97,8 @@ def make_clean_ethanol_payload() -> dict:
 def make_valid_semantic_json(report_markdown: str | None = None, **overrides) -> dict:
     bodies = parse_sections_from_raw_text(make_valid_16_section_text())["section_bodies"]
     obj = {"checks": {
+        "label_consistency": {"status": "NORMAL", "evidence": [{"section": 2, "quote": bodies[2]}]},
+        "state_vs_spill": {"status": "NORMAL", "evidence": [{"section": n, "quote": bodies[n]} for n in (6, 9)]},
         "fire_vs_incompatible": {"status": "NORMAL", "evidence": [{"section": n, "quote": bodies[n]} for n in (5, 10)]},
         "ghs_vs_transport": {"status": "NORMAL", "evidence": [{"section": n, "quote": bodies[n]} for n in (2, 14)]},
         "translation_and_quality": {"status": "NOT_APPLICABLE", "evidence": []},
@@ -906,6 +908,38 @@ class TestSDSAuditArchitecture(unittest.TestCase):
             self.assertEqual(result["result_category"], category)
             self.assertEqual(result["merged_hard_errors"], [])
 
+
+    def test_six_sections_only(self):
+        a = run_audit(json.dumps(make_clean_ethanol_payload()), make_valid_16_section_text(), CATALOG, today=FIXED_TODAY)
+        self.assertEqual(set(a["semantic_source"]), {"2", "5", "6", "9", "10", "14"})
+        self.assertEqual(set(a["semantic_source_pages"]), set(a["semantic_source"]))
+
+    def test_label_and_spill_leads_only_request_review(self):
+        a = run_audit(json.dumps(make_clean_ethanol_payload()), make_valid_16_section_text(), CATALOG, today=FIXED_TODAY)
+        for key in ("label_consistency", "state_vs_spill"):
+            for level in ("CONFLICT", "WARNING", "UNVERIFIED"):
+                sem = make_valid_semantic_json()
+                sem["checks"][key]["status"] = level
+                result = finalize_decision(a, sem)
+                self.assertEqual(result["semantic_validation"]["status"], "VALID")
+                self.assertEqual(result["final_status"], "MANUAL_REVIEW_REQUIRED")
+                self.assertFalse(result["merged_hard_errors"])
+
+    def test_spill_requires_both_sections_and_label_requires_section_two(self):
+        a = run_audit(json.dumps(make_clean_ethanol_payload()), make_valid_16_section_text(), CATALOG, today=FIXED_TODAY)
+        for key, section in (("state_vs_spill", 6), ("state_vs_spill", 9), ("label_consistency", 9)):
+            sem = make_valid_semantic_json()
+            sem["checks"][key]["evidence"] = [{"section": section, "quote": a["semantic_source"][str(section)]}]
+            result = finalize_decision(a, sem)
+            self.assertEqual(result["semantic_validation"]["status"], "CONSISTENCY_ERROR")
+            self.assertEqual(result["final_status"], "MANUAL_REVIEW_REQUIRED")
+
+    def test_three_old_checks_cannot_pass(self):
+        a = run_audit(json.dumps(make_clean_ethanol_payload()), make_valid_16_section_text(), CATALOG, today=FIXED_TODAY)
+        sem = make_valid_semantic_json()
+        for key in ("label_consistency", "state_vs_spill"):
+            del sem["checks"][key]
+        self.assertEqual(finalize_decision(a, sem)["final_status"], "SYSTEM_ERROR")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -2,17 +2,17 @@
 
 > **Language / 语言**: [简体中文](README.md) | **English**
 
-**v2.3.2-beta** is built for Chinese-language chemical Safety Data Sheets (SDS) that contain an embedded text layer. Given an uploaded PDF, the system outputs a precheck report, an audit status, and an independent notification delivery result. A passing precheck only indicates the document cleared the current automated checks; procurement or warehouse intake decisions still require final review by qualified EHS personnel.
+**v2.4.0-beta** is built for Chinese-language chemical Safety Data Sheets (SDS) that contain an embedded text layer. Given an uploaded PDF, the system outputs a precheck report, an audit status, and an independent notification delivery result. A passing precheck only indicates the document cleared the current automated checks; procurement or warehouse intake decisions still require final review by qualified EHS personnel.
 
 The workflow uses two LLM nodes for structured extraction and scoped semantic cross-checking. Python verifies extracted evidence against the source text, enforces deterministic rules, makes the single final decision, and renders the fixed report. Conflicts flagged solely by the model are routed to manual review and cannot independently trigger supplier rejection.
 
 > Running the full service requires the exact reference catalog snapshot, which is not distributed here. This repository does not distribute third-party SDS files, catalog data, model credentials, or bot webhook URLs. The Dify JSON file is a sanitized node-graph reference and cannot be imported directly as a complete Dify DSL.
 
-## 10-Node Workflow
+## Workflow A
 
-![Ten nodes in execution order, drawn from the sanitized Dify graph](docs/workflow.svg)
+![Main path in execution order, drawn from the sanitized Dify graph](docs/workflow.svg)
 
-Arrows indicate execution order. Node 4 reads both the extracted source text from Node 2 and the structured extraction from Node 3; Node 6 reads the outputs of both Node 4 and Node 5. Semantic cross-checking is strictly limited to firefighting vs. incompatibility, GHS vs. transport classification, and translation consistency within the scoped sections. Verbatim quote verification confirms that the cited text exists in the source, but cannot independently prove that the model's semantic judgment is correct.
+The main path uses two DeepSeek calls. Step 4a passes only sections 2, 5, 6, 9, 10 and 14 to the second call. The five checks cover classification and labels, physical state and spill handling, firefighting and incompatibility, GHS and transport, and translation in sections 2, 5, 10 and 14. Failed text extraction ends the workflow before either model runs. Upgrade the engine and workflow together.
 
 | Result Category | Detailed Status | Meaning |
 |---|---|---|
@@ -58,12 +58,12 @@ Run the following PowerShell commands from the repository root. The example assu
 $catalog = (Resolve-Path '../sds_kb/cn_hazard_catalog_index.json').Path
 $source = (Get-Location).Path
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker build -t sds-engine:2.3.2-beta .
+docker build -t sds-engine:2.4.0-beta .
 docker run -d --name sds-engine --env-file .env `
   -p 127.0.0.1:18000:18000 `
   --mount "type=bind,source=$source,target=/app,readonly" `
   --mount "type=bind,source=$catalog,target=/data/cn_hazard_catalog_index.json,readonly" `
-  sds-engine:2.3.2-beta
+  sds-engine:2.4.0-beta
 Invoke-RestMethod http://127.0.0.1:18000/health
 ```
 
@@ -92,7 +92,8 @@ Connect the Dify service that issues HTTP requests and the `sds-engine` containe
 | 1 → 2 | Required file `sds_file` → POST `/extract-text` multipart field `file` |
 | 3 | System prompt from [extraction_prompt.txt](extraction_prompt.txt), user input from Node 2 `body` |
 | 4 | POST `/audit`: `sds_json` = `3.text`, `raw_text` = `2.body` |
-| 5 | System prompt from [semantic_prompt.txt](semantic_prompt.txt), user input from Node 4 `body` (reviews `semantic_source` only) |
+| 4a | Code node from the reference graph. Read 4.body as audit_body and return only semantic_source in result. |
+| 5 | Use [semantic_prompt.txt](semantic_prompt.txt) with 4a.result. Missing evidence requires UNVERIFIED. |
 | 6 | POST `/finalize`: `audit_body` = `4.body`, `llm_semantic_output` = `5.text` |
 | 7 | Code from [dify_adapter.py](dify_adapter.py), passing `6.body` and `6.status_code` as `finalize_body` and `finalize_http_status` |
 | 8 | JSON body from `7.feishu_payload`, auto-retry disabled. Replace with a mock node for offline demos |
@@ -121,7 +122,7 @@ The one-entry example caused three additional passes in v2.3.1-beta. With that e
 
 ## Code Reading Order
 
-Start with [server.py](server.py) and follow into [rules.py](rules.py), together with [raw_text_verifier.py](raw_text_verifier.py), [catalog_matcher.py](catalog_matcher.py), and [regulation_registry.py](regulation_registry.py) to trace evidence handling. Then read [decision.py](decision.py) for adjudication precedence and [report_guard.py](report_guard.py) for fixed report rendering. The legacy `/guard-report` endpoint is retained for compatibility and is not part of the current 10-node main workflow.
+Start with [server.py](server.py) and follow into [rules.py](rules.py), together with [raw_text_verifier.py](raw_text_verifier.py), [catalog_matcher.py](catalog_matcher.py), and [regulation_registry.py](regulation_registry.py) to trace evidence handling. Then read [decision.py](decision.py) for adjudication precedence and [report_guard.py](report_guard.py) for fixed report rendering. The legacy `/guard-report` endpoint is retained for compatibility and is not part of the current 11-step main workflow.
 
 For historical context, see [Workflow Evolution](docs/development-history.en.md) and [Sample Regression Notes](docs/regression-notes.en.md).
 

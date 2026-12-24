@@ -1336,12 +1336,12 @@ def run_audit(
         "schema_version": "2.3.0",
         "semantic_source": {
             str(section): body for section, body in section_info.get("section_bodies", {}).items()
-            if section in (2, 5, 10, 14) and not section_info.get("layout_ambiguous")
+            if section in (2, 5, 6, 9, 10, 14) and body and not section_info.get("layout_ambiguous")
         },
         "semantic_source_pages": {
             str(section): sorted({fragment["page"] for fragment in fragments if fragment.get("page") is not None})
             for section, fragments in section_info.get("section_fragments", {}).items()
-            if section in (2, 5, 10, 14)
+            if section in (2, 5, 6, 9, 10, 14)
         },
         "audit_date": today.isoformat(),
         "product": data.get("product_name_cn"),

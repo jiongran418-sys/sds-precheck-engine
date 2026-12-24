@@ -2,17 +2,17 @@
 
 > **语言 / Language**: **简体中文** | [English](README.en.md)
 
-**v2.3.2-beta** 面向带文字层的中文化学品安全技术说明书（SDS）。上传一份 PDF 后，系统输出初审报告、审核状态和独立的通知结果。初审通过只表示已通过当前预检，采购或入库决策仍需 EHS 专业人员终审。
+**v2.4.0-beta** 面向带文字层的中文化学品安全技术说明书（SDS）。上传一份 PDF 后，系统输出初审报告、审核状态和独立的通知结果。初审通过只表示已通过当前预检，采购或入库决策仍需 EHS 专业人员终审。
 
 项目用两个模型节点处理结构化抽取和限定语义复核。Python 回到原文核查证据、执行确定性规则、统一裁决并生成报告。模型提出的冲突进入人工复核，不能单独触发供应商退回。
 
 > 完整审核只接受与本版本回归基线一致的目录快照。仓库不分发第三方 SDS、目录数据、模型凭据或机器人地址。Dify 文件是脱敏的节点参考配置，无法直接作为完整 DSL 导入。
 
-## 十节点工作流
+## A 版工作流
 
-![由脱敏 Dify 节点配置绘制的十节点流程图](docs/workflow.svg)
+![由脱敏 Dify 节点配置绘制的 A 版流程图](docs/workflow.svg)
 
-图中箭头表示执行顺序。第 4 节点同时读取第 2 节点原文和第 3 节点抽取结果，第 6 节点同时读取第 4、5 节点的结果。语义复核仅涉及消防与禁配物、GHS 与运输分类、限定章节的翻译一致性。逐字引文核验可以确认来源，无法独立证明语义判断正确。
+正常路径有 11 个步骤，其中两次调用 DeepSeek。4a 只传第 2、5、6、9、10、14 节，完整规则结果另送第 6 步。五项复核包括分类与标签、物态与泄漏处置、消防与禁配物、GHS 与运输、限定章节翻译。翻译仅看第 2、5、10、14 节。读取失败时通过提示和结束两个节点提前退出。引擎与工作流须配套升级，旧三项结果不能通过新校验。
 
 | 结果分类 | 详细状态 | 如何理解 |
 |---|---|---|
@@ -58,12 +58,12 @@
 $catalog = (Resolve-Path '../sds_kb/cn_hazard_catalog_index.json').Path
 $source = (Get-Location).Path
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker build -t sds-engine:2.3.2-beta .
+docker build -t sds-engine:2.4.0-beta .
 docker run -d --name sds-engine --env-file .env `
   -p 127.0.0.1:18000:18000 `
   --mount "type=bind,source=$source,target=/app,readonly" `
   --mount "type=bind,source=$catalog,target=/data/cn_hazard_catalog_index.json,readonly" `
-  sds-engine:2.3.2-beta
+  sds-engine:2.4.0-beta
 Invoke-RestMethod http://127.0.0.1:18000/health
 ```
 
@@ -92,7 +92,8 @@ docker exec -w /app sds-engine python -m unittest discover -q
 | 1 → 2 | 必填文件 `sds_file` → POST `/extract-text` 的 multipart 字段 `file` |
 | 3 | [抽取提示](extraction_prompt.txt) 作为系统提示，输入节点 2 的 `body` |
 | 4 | POST `/audit`，`sds_json` 取 3.text，`raw_text` 取 2.body |
-| 5 | [语义提示](semantic_prompt.txt) 作为系统提示，输入 4.body，仅复核其中的 `semantic_source` |
+| 4a | 取出六节原文。按参考图复制代码，audit_body 取 4.body，输出字符串 result，仅含 semantic_source。 |
+| 5 | [语义提示](semantic_prompt.txt) 作为系统提示，用户输入引用 4a.result。证据不足时按 UNVERIFIED 处理。 |
 | 6 | POST `/finalize`，`audit_body` 取 4.body，`llm_semantic_output` 取 5.text |
 | 7 | 使用 [dify_adapter.py](dify_adapter.py)，把 6.body 和 6.status_code 分别传给 `finalize_body` 与 `finalize_http_status` |
 | 8 | 以 7.feishu_payload 为 JSON 请求体，自动重试关闭。离线演示使用模拟节点 |
@@ -121,7 +122,7 @@ docker exec -w /app sds-engine python -m unittest discover -q
 
 ## 代码阅读顺序
 
-从 [server.py](server.py) 进入 [rules.py](rules.py)，结合 [raw_text_verifier.py](raw_text_verifier.py)、[目录匹配](catalog_matcher.py) 和 [法规登记表](regulation_registry.py) 理解证据来源。再读 [decision.py](decision.py) 的裁决顺序和 [report_guard.py](report_guard.py) 的固定报告。旧版 `/guard-report` 保留兼容，未进入当前十节点主流程。
+从 [server.py](server.py) 进入 [rules.py](rules.py)，结合 [raw_text_verifier.py](raw_text_verifier.py)、[目录匹配](catalog_matcher.py) 和 [法规登记表](regulation_registry.py) 理解证据来源。再读 [decision.py](decision.py) 的裁决顺序和 [report_guard.py](report_guard.py) 的固定报告。旧版 `/guard-report` 保留兼容，未进入当前 A 版主流程。
 
 历史材料见[工作流演进](docs/development-history.md)与[样本回归记录](docs/regression-notes.md)。
 

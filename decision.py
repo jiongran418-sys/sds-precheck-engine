@@ -90,6 +90,8 @@ SEMANTIC_CHECKS = {
     "fire_vs_incompatible": ("消防与禁配物", {5, 10}),
     "ghs_vs_transport": ("GHS与运输信息", {2, 14}),
     "translation_and_quality": ("限定章节的翻译一致性", {2, 5, 10, 14}),
+    "label_consistency": ("分类与标签", {2}),
+    "state_vs_spill": ("物态与泄漏处置", {6, 9}),
 }
 SEMANTIC_STATUSES = {"NORMAL", "CONFLICT", "WARNING", "UNVERIFIED", "NOT_APPLICABLE"}
 
@@ -175,7 +177,7 @@ def validate_semantic_audit(llm_output_raw: str | dict | None, audit_obj: dict |
         result.update(status="SCHEMA_ERROR", schema_errors=["语义复核必须提供checks对象"])
         return result
     if set(obj) - {"checks", "report_markdown"} or set(obj["checks"]) != set(SEMANTIC_CHECKS):
-        result["schema_errors"].append("checks必须且只能包含三项限定检查")
+        result["schema_errors"].append("checks必须且只能包含五项限定检查")
     sources = (audit_obj or {}).get("semantic_source") or {}
     for key, (label, allowed_sections) in SEMANTIC_CHECKS.items():
         check = obj["checks"].get(key)
