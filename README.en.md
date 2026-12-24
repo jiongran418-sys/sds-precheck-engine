@@ -106,14 +106,28 @@ The Feishu reference URL ends with `REPLACE_WITH_YOUR_WEBHOOK`. Do not send requ
 
 ## Verification Records & Known Boundaries
 
-**57 tests passed inside the container with no skips.** The original 53 tests are unchanged. Four new cases reject an unsupported schema, a false count, a small self-consistent index and a different index with the correct count. No external LLM, live Feishu webhook, or vision API was called during this release freeze.
+### v2.4.0-beta Six sections and five checks
+
+**61 container tests passed.** Four new tests cover section selection, review routing, evidence requirements and rejection of the legacy three-check output.
+
+The five-way comparison and repeat runs used 810 model calls. With two DeepSeek nodes, the new checks flagged three classification and label issues and one mismatch between physical state and spill instructions. Both scanned PDFs stopped before any model call.
+
+| Same 72 text-layer PDFs | Original | Updated |
+|---|---:|---:|
+| Reference high-risk documents that passed precheck, out of 35 | 5 | 1 |
+| Documents routed to staff, including extraction issues | 60 | 64 |
+| Mean time from model extraction to decision | 4.89 s | 5.61 s |
+
+The 80% decrease applies to high-risk passes in this sample. Some cases informed the prompts. Overall accuracy on unseen documents remains unknown. The isolated benchmark excluded upload, PDF extraction and delivery. It skipped semantic calls for 12 documents with no target sections. The deployed workflow still calls the reviewer after successful text extraction. [Release notes](https://github.com/jiongran418-sys/sds-precheck-engine/releases/tag/v2.4.0-beta)
+
+### Earlier results through v2.3.2-beta
 
 | Scope | Passed | Noncompliant | Manual Review | System Error |
 |---|---:|---:|---:|---:|
 | 2.3.0 historical Dify run (37 text-layer samples, mocked delivery) | 0 | 14 | 23 | 0 |
 | Offline replay with the reference catalog, v2.3.1-beta vs. v2.3.2-beta | 7 | 14 | 16 | 0 |
 
-The one-entry example caused three additional passes in v2.3.1-beta. With that example, v2.3.2-beta stops all 37 audits as system errors. The table uses the reference catalog in both rows. The offline comparison replayed historical text layers and model outputs: all 37 sample decisions, reports, and adapter outputs matched before and after cleanup, as did 1 additional synthetic positive fixture. All 14 originally noncompliant samples remained blocked. **These figures are output distributions only and cannot be interpreted as accuracy.** No independent human-labeled ground-truth benchmark exists yet, and visual acceptance in a real Feishu test group has not been completed.
+The one-entry example caused three additional passes in v2.3.1-beta. With that example, v2.3.2-beta stops all 37 audits as system errors. The table uses the reference catalog in both rows. The offline comparison replayed historical text layers and model outputs: all 37 sample decisions, reports, and adapter outputs matched before and after cleanup, as did 1 additional synthetic positive fixture. All 14 originally noncompliant samples remained blocked. **These figures are output distributions only and cannot be interpreted as accuracy.** An independently labeled benchmark is still needed. Regression tests used simulated delivery.
 
 - **E04 (model hallucination):** The model filled in `UN 2038`, which does not appear in the source text. Raw-text verification caught the anomaly; extraction errors alone are not treated as supplier defects.
 - **A07 (flash point test method):** The source text stated `230 °C` and `ASTM D92 (COC)` (Cleveland Open Cup). The model mistakenly extracted `"闭杯"` (closed cup) into `physical_properties.flash_point_method`, while Python's verified `flash_point_parsed.method` was `UNKNOWN`. The historical final status was `MANUAL_REVIEW_REQUIRED`.
